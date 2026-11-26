@@ -1,0 +1,21 @@
+{
+  "note": "Which clicked lines (clicks/lines_<cam>.json, 0-based) are upright edges in reality. Labelled by eye by the assistant; used only to CHECK the vertical direction, never fitted. Lines of one physical edge are grouped.",
+  "cash_counter": [
+    {"label": "left pillar edge", "lines": [3]},
+    {"label": "right pillar edge", "lines": [9]},
+    {"label": "poster board edge", "lines": [1, 2]},
+    {"label": "second board edge (may lean)", "lines": [4]},
+    {"label": "picture frame on right wall", "lines": [13]}
+  ],
+  "display_view": [
+    {"label": "left pillar, inner edge", "lines": [2, 4, 5, 7]},
+    {"label": "left pillar, outer edge", "lines": [13]},
+    {"label": "right pillar, inner edge", "lines": [3, 9, 11, 12]},
+    {"label": "right pillar, outer edge", "lines": [6]}
+  ],
+  "main_entry": [
+    {"label": "glass edge, right", "lines": [0, 1]},
+    {"label": "glass post by the door", "lines": [6]},
+    {"label": "cabinet edge, far left", "lines": [9, 11]}
+  ]
+}

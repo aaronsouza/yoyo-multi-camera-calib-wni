@@ -1,0 +1,24 @@
+{
+  "camera": "main_entry",
+  "image_size": [
+    1920,
+    1080
+  ],
+  "items": [
+    {
+      "type": "glass",
+      "points": [
+        [
+          834.0,
+          343.5
+        ],
+        [
+          1284.0,
+          498.0
+        ]
+      ],
+      "top": null,
+      "source": "manual"
+    }
+  ]
+}

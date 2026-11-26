@@ -1,0 +1,14 @@
+# core (pure Python wheels exist for x86_64 and aarch64)
+numpy>=1.24
+scipy>=1.10
+opencv-python>=4.8
+matplotlib>=3.7
+pyyaml>=6.0
+pytest>=7.0
+
+# optional assistants (install only what you enable in config.yaml)
+# torch            # on the GB10 / Blackwell VM use a CUDA 12.8+ aarch64 build
+# transformers     # floor segmentation (SegFormer) and depth diagnostic (Depth Anything V2)
+# ultralytics      # person pose (YOLO-pose) for the 1.7 m scale step
+# kornia           # LoFTR matching (optional alternative to SIFT)
+# pillow

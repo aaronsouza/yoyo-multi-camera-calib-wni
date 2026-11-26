@@ -1,0 +1,9 @@
+{
+ "note": "Read by eye by the assistant, NOT confirmed by the user. Used for scoring only, never fitted.",
+ "points": [
+  {"label": "long table leg", "cam_a": "cash_counter", "a": [1059, 127], "cam_b": "main_entry", "b": [534, 880]},
+  {"label": "round table leg", "cam_a": "cash_counter", "a": [995, 122], "cam_b": "main_entry", "b": [544, 742]},
+  {"label": "rug red/dark", "cam_a": "cash_counter", "a": [1097, 166], "cam_b": "main_entry", "b": [132, 950]},
+  {"label": "rug dark/next", "cam_a": "cash_counter", "a": [1138, 161], "cam_b": "main_entry", "b": [212, 1074]}
+ ]
+}

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+
+# Generated outputs (recreate with: python -m groundmap.cli run)
+out/
+results/
+proposals/
+
+# Large binaries and packaged copies
+*.npz
+*.npy
+*.zip
+*.mp4
+footage/
+
+# Store data: camera frames and tracking files (keep out of git)
+frames/
+tracks.jsonl
+identities.json
+decisions.jsonl
+
+# Model weights
+*.pt
+*.pth
+*.safetensors
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+.claude/

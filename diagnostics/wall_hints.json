@@ -1,0 +1,13 @@
+{
+  "note": "Approximate spots read by eye by the assistant, only drawn in click-walls as targets. Never saved or used by the solver.",
+  "cash_counter": [
+    {"label": "key 2: pillar, then n", "points": [[889, 215], [919, 230], [973, 220]]},
+    {"label": "key 1: wall, then n", "points": [[1340, 459], [1406, 494]]}
+  ],
+  "main_entry": [
+    {"label": "key 3: glass, then n", "points": [[835, 347], [1282, 497]]}
+  ],
+  "display_view": [
+    {"label": "key 4: box, then t + top above 1", "points": [[988, 570], [767, 793], [685, 745]]}
+  ]
+}

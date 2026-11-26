@@ -1,0 +1,68 @@
+# groundmap configuration.  Every key is optional; defaults live in groundmap/io_utils.py.
+# Relative paths are resolved against this file's folder.
+
+frames_dir: frames
+clicks_dir: clicks          # manual clicks + accepted proposals (the solver's only input)
+proposals_dir: proposals    # model proposals awaiting review (never read by the solver)
+out_dir: out
+log_level: INFO
+
+cameras:                    # camera id -> frame file in frames_dir
+  cash_counter: cash_counter.png
+  display_view: display_view.png
+  main_entry: main_entry.png
+
+distortion:
+  model: division           # division (Fitzgibbon 2001) | brown (k1,k2 fallback) | none
+  fit_center: false         # also fit the distortion centre (needs many well-spread lines)
+  output_view: edges        # undistorted PNG framing: edges | full | crop | <scale>
+  min_lines: 3
+
+homography:
+  robust_method: magsac     # magsac (cv2.USAC_MAGSAC) | ransac | none
+  ransac_thresh_px: 6.0
+  holdout_fraction: 0.3     # clicks held out for validation
+  seed: 0
+  click_sigma_px: 1.5
+  covariance: first_order   # first_order | monte_carlo
+
+joint:
+  reference_camera: null    # null -> most connected camera
+  loss: huber               # huber | linear
+  huber_scale_px: 2.0
+  optimize_lambda: false    # refine lambda inside the bundle adjustment (keeps line residuals)
+  refit_with_all_points: true
+
+metric:
+  refine_cameras: true      # shapes marked in any camera also correct its alignment (fitted with the matches)
+  skip_shapes_from: [main_entry]   # clicked, but did not lower the held-out error (2026-11-24); [] uses them
+  equal_squares: true       # every marked square is one floor tile, the same size everywhere
+  use_tile_grids: true      # tile grids also constrain rectification (then the tile check is not independent)
+
+scale:
+  method: auto              # auto (people if marked) | people | none.  Known lengths are NOT accepted.
+  person_height_m: 1.7
+  min_people: 10
+
+validate:
+  loop_threshold_px: 5.0
+  mc_samples: 50
+  click_sigma_px: 1.5
+  heatmap_cells: 60
+
+render:
+  max_size_px: 2000
+
+# Optional model assistants (all OFF; the pipeline works without them).
+# They only write proposals/ that you accept or reject one by one in the clicker.
+assist:
+  device: auto              # auto -> cuda (e.g. GB10 VM) if available, else cpu
+  lines:    {enabled: true}                        # OpenCV LSD, no download
+  matching: {enabled: false, method: sift}         # sift (OpenCV) | loftr (needs kornia)
+  floor:    {enabled: false, model: nvidia/segformer-b2-finetuned-ade-512-512}
+  people:
+    enabled: false
+    model: yolo11n-pose.pt
+    footage: {}             # e.g. {main_entry: footage/main_entry.mp4}
+  vggt:     {enabled: true}                        # scored only; may guide the solver only if it passes vggt-score
+  depth:    {enabled: false, model: depth-anything/Depth-Anything-V2-Small-hf}   # diagnostic only
