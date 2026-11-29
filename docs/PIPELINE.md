@@ -11,15 +11,15 @@ The user supplies **only** these two things.
 
 | # | Input | Where | Notes |
 |---|---|---|---|
-| 1 | Camera frames (one still per camera; videos are optional) | `frames/`, `videos/` | 1920×1080 |
+| 1 | Camera frames (one still per camera) | `frames/` | 1920×1080 |
 | 2 | Manual clicks made in the clicker | `clicks/` | The solver's only geometric input |
 
 **The tool never asks for** a floor plan, camera specs, EXIF data, measured distances, extra
 photos or extra views. Anything that would need them, such as absolute scale in metres, is
 reported as *unknown*.
 
-Settings live in `config.yaml` (no scene data). Pretrained model weights are allowed (for
-example GeoCalib and YOLO-pose), and every model is switched **off** by default.
+Settings live in `config.yaml` (no scene data). The result is computed from the clicks with
+geometry alone; no AI model is used.
 
 ### Click types
 
@@ -28,9 +28,6 @@ example GeoCalib and YOLO-pose), and every model is switched **off** by default.
 | `click-lines` | Straight edges (tile lines, wall bottoms) | `lines_<cam>.json` | Lens correction |
 | `click-pairs` | The same floor point in two cameras | `pairs_<a>__<b>.json` | Placing cameras on one floor |
 | `click-metric` | Right angles and equal-length sides | `metric_<cam>.json` | Squaring up the floor |
-| `click-tiles` (optional) | Tile grids | `tiles_<cam>.json` | Tile-regularity check |
-| `click-mask` (optional) | Floor region | `mask_<cam>.json` | Cleaner overlap check |
-| `click-people` (optional) | Standing people | `people_<cam>.json` | Scale (currently unused) |
 
 ---
 
@@ -40,27 +37,17 @@ example GeoCalib and YOLO-pose), and every model is switched **off** by default.
 flowchart TD
     %% ---------- inputs ----------
     subgraph IN["INPUTS (user supplies only these)"]
-        F["Camera frames / videos<br/>frames/, videos/"]
+        F["Camera frames<br/>frames/"]
         U(("User<br/>clicks"))
     end
 
-    %% ---------- optional models ----------
-    subgraph AS["OPTIONAL MODELS (off by default, propose only)"]
-        P1["propose-lines / pairs /<br/>floor / people"]
-        P2["check-geocalib<br/>(focal, roll, tilt)"]
-        P3["check-up<br/>(people pose: up direction)"]
-        P4["diagnose-depth / VGGT"]
-    end
-
     %% ---------- clicker ----------
-    CL["CLICKER<br/>click-lines | click-pairs | click-metric<br/>click-tiles | click-mask | click-people"]
+    CL["CLICKER<br/>click-lines | click-pairs | click-metric"]
     CF[("clicks/*.json<br/>source of truth")]
 
     F --> CL
     U --> CL
-    F --> AS
-    P1 -. "proposals<br/>(shown for confirmation)" .-> CL
-    CL -- "accepted clicks only" --> CF
+    CL --> CF
 
     %% ---------- solver ----------
     subgraph SV["SOLVER (python -m groundmap.cli run)"]
@@ -84,27 +71,25 @@ flowchart TD
     end
     E --> VA
 
-    P2 -. "check / soft prior" .-> VA
-    P3 -. check .-> VA
-    P4 -. "check (may feed the solver only<br/>if held-out error drops)" .-> VA
-
     %% ---------- outputs ----------
     subgraph OUT["OUTPUTS (out/)"]
         O1["Floor maps H<br/>out/H/*_img2ground.npy<br/>out/maps.json"]
         O2["Validation report<br/>out/report/validation_report.md"]
         O3["Figures: mosaic,<br/>uncertainty heatmap, checkers"]
-        O4["map command: pixel → floor (x, y)<br/>+ 95% ellipse + extrapolation warning"]
     end
     VA --> OUT
 
-    %% ---------- feedback loop ----------
-    O2 -- "flags: weak areas" --> DEC{"Good enough?"}
-    DEC -- "no: add spread-out clicks" --> CL
-    DEC -- yes --> USE["Use the map"]
+    %% ---------- review the report ----------
+    O2 --> DEC{"Report check:<br/>held-out error small,<br/>few warnings?"}
+    DEC -- "yes" --> USE["USE THE MAP<br/>map --cam --u --v<br/>pixel → floor (x, y)<br/>+ 95% ellipse"]
+    DEC -- "no" --> FIX["Add more click-pairs,<br/>spread over the floor,<br/>then run again"]
+    FIX -.-> CL
 ```
 
-**How to read it:** solid arrows are the main path. Dashed arrows are optional models; they
-only *propose* or *check* and never write the map themselves.
+**Report check:** after each run, read the warnings in the validation report. If the held-out
+error is small and few warnings remain (for example, no clustered clicks and little floor
+outside the clicked area), use the map. Otherwise, add more matched clicks spread across the
+floor and run again; the dashed arrow goes back to the clicker.
 
 ---
 
@@ -112,7 +97,7 @@ only *propose* or *check* and never write the map themselves.
 
 | Stage | Command | What it does | Main output |
 |---|---|---|---|
-| A. Click | `click-*`, `status` | You mark lines, matches and shapes; model proposals appear here for you to accept or reject | `clicks/*.json` |
+| A. Click | `click-*`, `status` | You mark lines, matches and shapes | `clicks/*.json` |
 | B. Lens | `distort` | Fits one distortion value λ per camera so the clicked lines become straight | `out/distortion/*.json`, `out/undistorted/*.png` |
 | C. Solve | `solve` | Pairwise homographies → chain to cash_counter → joint bundle adjustment of all three maps | `out/joint.json`, `out/H/*.npy` |
 | D. Rectify | `rectify` | Removes stretch and shear using the right-angle and equal-length clicks; unit = 1 tile | `out/rectify.json`, `out/maps.json` |
@@ -121,24 +106,6 @@ only *propose* or *check* and never write the map themselves.
 | Render | `render-map` | Draws the combined floor mosaic | `out/mosaic.png` |
 | G. Use | `map --cam --u --v` | One pixel → floor position + 95% ellipse + warning outside the clicks | printed result |
 | All of B–F | `run` | Runs distort → solve → rectify → scale → validate | all of the above |
-
-### Optional models (each switchable in `config.yaml`; the pipeline works with all of them off)
-
-| Command | Model | Role |
-|---|---|---|
-| `propose-lines`, `propose-pairs`, `propose-floor`, `propose-people` | Line, feature and people detectors | Suggest clicks; used only after you accept them in the clicker |
-| `check-geocalib` | GeoCalib | Checks focal length, roll and tilt; can be a soft prior for the 3D camera model |
-| `check-up` | YOLO11-pose (Truong et al. 2019) | Checks the "up" direction from standing people |
-| `diagnose-depth` | VGGT | Geometry check; it may feed the solver only if it lowers the held-out error |
-
-### Research checks (`diagnostics/`, not in the main pipeline)
-
-| Check | Script | Result (2026-11) |
-|---|---|---|
-| Step 0: 3D camera model per camera | `score_camera3d.py` | Did not beat the current map, which stays the default |
-| Step 1: up direction from people | `check-up` | Agrees with the map and GeoCalib to about 2° |
-| Step 2: same person in two cameras as extra matches | `score_people.py` | Feet too noisy (about 0.8 tile); paused |
-| Tracks check (re-ID feet gap) | scratch script | About 0.8 tile near the clicks; breaks down more than 2 tiles away |
 
 ---
 
@@ -157,16 +124,3 @@ only *propose* or *check* and never write the map themselves.
 | Log | `out/groundmap.log` | Run log |
 
 **Units:** tiles. **Reference camera:** cash_counter. **Absolute scale:** unknown (stated, not guessed).
-
----
-
-## 5. The improvement loop
-
-```mermaid
-flowchart LR
-    A["run"] --> B["Read the report flags"]
-    B --> C{"Clustered, extrapolated<br/>or high error?"}
-    C -- yes --> D["Add spread-out clicks<br/>(especially cash–main)"]
-    D --> A
-    C -- no --> E["Done"]
-```
