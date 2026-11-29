@@ -7,7 +7,8 @@ Manual input            click-lines | click-pairs | click-metric | click-people 
 Solver stages           distort | solve | rectify | scale | validate | render-map | run
 Use the result          map  (image_to_ground for one pixel)
 Optional assistants     propose-lines | propose-pairs | propose-floor | propose-people |
-                        diagnose-depth            (all disabled unless enabled in config)
+                        diagnose-depth | check-geocalib | check-up
+                        (all disabled unless enabled in config)
 Synthetic demo          demo
 """
 from __future__ import annotations
@@ -232,6 +233,80 @@ def cmd_diagnose_depth(cfg, a):
 
 
 @_assist
+def cmd_check_geocalib(cfg, a):
+    from .assist import require_enabled
+    from .assist.geocalib import GeoCalibRunner, compare, format_check
+    from .geometry import as_points
+    from .pipeline import load_image, load_matches, load_models, load_polylines
+    require_enabled(cfg, "geocalib")
+    paths = Paths(cfg)
+    models = load_models(cfg)
+    geom = (load_json(paths.out / "geometry" / "geometry.json", {}) or {}).get("cameras", {})
+    floor = {c: [] for c in models}
+    for m in load_matches(cfg, models):
+        floor[m["cam_a"]].append(m["uv_a_dist"])
+        floor[m["cam_b"]].append(m["uv_b_dist"])
+    for c in models:
+        for k in (load_json(paths.metric(c), {}) or {}).get("constraints", []):
+            floor[c] += list(as_points(k["points"]))
+    run = GeoCalibRunner(cfg)
+    res = {}
+    for c in _cams(cfg, a.cam):
+        try:
+            est = run(load_image(paths, c))
+            res[c] = compare(est, models[c], load_polylines(paths, c), np.array(floor[c]).reshape(-1, 2),
+                             geom.get(c))
+        except Exception as e:                       # one failing camera must not hide the others
+            log.exception("%s: GeoCalib check failed", c)
+            res[c] = {"error": f"failed: {e}"}
+    save_json(paths.out / "diagnostics" / "geocalib.json",
+              {"note": "diagnostic only - never used by the solver", "cameras": res})
+    print(format_check(res))
+    print(f"-> {paths.out / 'diagnostics' / 'geocalib.json'}")
+
+
+@_assist
+def cmd_check_up(cfg, a):
+    from . import camera3d as c3
+    from .assist import require_enabled
+    from .assist.people_up import analyse, cached_sticks, format_check
+    from .geometry import apply_homography
+    from .pipeline import load_models
+    require_enabled(cfg, "people_up")
+    paths = Paths(cfg)
+    maps = load_json(paths.maps)
+    if not maps:
+        sys.exit("run `solve` and `rectify` first")
+    footage = cfg["assist"]["people"].get("footage") or {}
+    models = load_models(cfg)
+    step0 = c3.fit_project(cfg)
+    gc = (load_json(paths.out / "diagnostics" / "geocalib.json", {}) or {}).get("cameras", {})
+    res = {}
+    for c in _cams(cfg, a.cam):
+        if c not in footage:
+            res[c] = {"error": f"no footage configured (assist.people.footage.{c})"}
+            continue
+        F = np.array(maps["cameras"][c]["H_img_to_ground"])
+        hull = np.array(maps["cameras"][c]["control_hull_ground"])
+        cur = c3.camera_from_floor_map(F, models[c].center, hull)
+        src = {"current map": cur}
+        if c in step0.cams:
+            src["step 0 camera"] = step0.cams[c]
+        g = (gc.get(c) or {}).get("geocalib")
+        if g:
+            src["GeoCalib"] = c3.camera_with_up(g["f_px"], models[c].center, c3.geocalib_up(
+                np.radians(g["roll_deg"]), np.radians(g["pitch_deg"])))
+        d = cached_sticks(cfg, c, footage[c], paths.out / "diagnostics" / f"people_up_sticks_{c}.json")
+        res[c] = analyse(d["sticks"], models[c], src, cur["f"],
+                         cfg["assist"]["people_up"].get("cell_px", 40.0))
+        res[c]["people_seen"] = d["people_seen"]
+    save_json(paths.out / "diagnostics" / "people_up.json",
+              {"note": "diagnostic only - never used by the solver", "cameras": res})
+    print(format_check(res))
+    print(f"-> {paths.out / 'diagnostics' / 'people_up.json'}")
+
+
+@_assist
 def cmd_vggt_score(cfg, a):
     from .assist import require_enabled
     from .assist.vggt import format_score, score_project
@@ -306,7 +381,11 @@ def build_parser() -> argparse.ArgumentParser:
     for name, fn, h in [("propose-lines", cmd_propose_lines, "LSD straight-edge proposals"),
                         ("propose-floor", cmd_propose_floor, "SegFormer floor-mask proposals"),
                         ("propose-people", cmd_propose_people, "YOLO-pose head/foot proposals"),
-                        ("diagnose-depth", cmd_diagnose_depth, "monocular depth agreement (diagnostic)")]:
+                        ("diagnose-depth", cmd_diagnose_depth, "monocular depth agreement (diagnostic)"),
+                        ("check-geocalib", cmd_check_geocalib,
+                         "GeoCalib lens/focal/tilt vs the click-based result (diagnostic)"),
+                        ("check-up", cmd_check_up,
+                         "each camera's 'up' from standing people in the footage (diagnostic)")]:
         s = add(name, fn, h)
         s.add_argument("--cam")
     add("vggt-score", cmd_vggt_score, "does VGGT lower the held-out error? (after vm/run_vggt.py)")

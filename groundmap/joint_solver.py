@@ -46,6 +46,7 @@ class Observation:
     track: int
     uv: np.ndarray        # undistorted px
     uv_dist: np.ndarray   # clicked (distorted) px
+    weight: float = 1.0   # click_sigma / this point's sigma (people points < 1)
 
 
 @dataclass
@@ -194,8 +195,9 @@ def build_observations(matches: Sequence[Dict]) -> Tuple[List[Observation], List
     obs: List[Observation] = []
     for m in matches:
         t = keys.setdefault(str(m["track"]), len(keys))
-        obs.append(Observation(m["cam_a"], t, as_points(m["uv_a"])[0], as_points(m["uv_a_dist"])[0]))
-        obs.append(Observation(m["cam_b"], t, as_points(m["uv_b"])[0], as_points(m["uv_b_dist"])[0]))
+        w = float(m.get("weight", 1.0))
+        obs.append(Observation(m["cam_a"], t, as_points(m["uv_a"])[0], as_points(m["uv_a_dist"])[0], w))
+        obs.append(Observation(m["cam_b"], t, as_points(m["uv_b"])[0], as_points(m["uv_b_dist"])[0], w))
     return obs, list(keys)
 
 
@@ -321,17 +323,21 @@ def bundle_adjust(observations: Sequence[Observation], H_init: Dict[str, np.ndar
 
     # Huber loss via iteratively re-weighted least squares on the 2-D observation
     # residual norms (much faster and more reliable than a robust loss inside trf).
+    # per-observation weights (people points count less than clicks); the Huber threshold
+    # applies to the weighted residual, i.e. in units of the click noise
+    ow = np.ones(n_res)
+    ow[:2 * len(obs)] = np.repeat([o.weight for o in obs], 2)
     sqrt_w = np.ones(n_res)
     x = x0
     res = None
     n_outer = 1 if loss == "linear" else 15
     for _ in range(n_outer):
-        res = least_squares(lambda z: fun(z) * sqrt_w, x, jac_sparsity=S, method="trf",
+        res = least_squares(lambda z: fun(z) * ow * sqrt_w, x, jac_sparsity=S, method="trf",
                             x_scale="jac", max_nfev=max_nfev)
         x = res.x
         if loss == "linear":
             break
-        e = np.linalg.norm(fun(x)[:2 * len(obs)].reshape(-1, 2), axis=1)
+        e = np.linalg.norm((fun(x) * ow)[:2 * len(obs)].reshape(-1, 2), axis=1)
         w = np.where(e <= f_scale, 1.0, f_scale / np.maximum(e, 1e-12))   # Huber weights
         new = sqrt_w.copy()
         new[:2 * len(obs)] = np.repeat(np.sqrt(w), 2)

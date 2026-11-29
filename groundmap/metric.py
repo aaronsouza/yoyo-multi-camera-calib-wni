@@ -355,6 +355,7 @@ def refine_with_shapes(H: Dict[str, np.ndarray], ref: str, matches: Sequence[Dic
             pairs.setdefault((m["cam_a"], m["cam_b"]), []).append(m)
     data = {k: (np.vstack([m["uv_a"] for m in v]), np.vstack([m["uv_b"] for m in v]))
             for k, v in pairs.items()}
+    wts = {k: np.tile([float(m.get("weight", 1.0)) for m in v], 2) for k, v in pairs.items()}
     px = {c: np.vstack([p for (a, b), (P, Q) in data.items() for p, k in ((P, a), (Q, b)) if k == c]
                        + [P for k, _, P in cons if k == c]) for c in H}
     N = {c: hartley_normalization(px[c]) for c in H}
@@ -380,7 +381,7 @@ def refine_with_shapes(H: Dict[str, np.ndarray], ref: str, matches: Sequence[Dic
 
     def fun(x, equal):
         Hs, Hr = unpack(x)
-        r = [transfer_residuals(np.linalg.inv(Hs[b]) @ Hs[a], P, Q) / sigma_px
+        r = [wts[(a, b)] * transfer_residuals(np.linalg.inv(Hs[b]) @ Hs[a], P, Q) / sigma_px
              for (a, b), (P, Q) in data.items()]
         for c, t, P in cons:
             r.append(np.array(constraint_residuals(t, apply_homography(Hr @ Hs[c], P))) / sigma_shape)

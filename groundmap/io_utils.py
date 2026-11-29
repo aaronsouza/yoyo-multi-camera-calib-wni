@@ -91,6 +91,17 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "extent_factor": 0.35,      # how far beyond the control-point bbox to draw
         "feather_px": 25,
     },
+    # Step 2: people seen by two cameras at once as extra floor matches (people_pairs.py).
+    # Candidates are proposals; only pairs the user accepts in review-people reach the solver.
+    "people_fit": {
+        "enabled": False,
+        "tracks": "tracks.jsonl", "identities": "identities.json",
+        "video_cut_s": {},          # seconds cut from each video's start in tracks.jsonl (check-up finds them)
+        "tick_shift": {},           # extra per-camera tick correction (0.1 s units)
+        "foot_sigma_px": 8.0,       # foot-point noise; clicks weigh (foot_sigma / click_sigma)^2 more
+        "min_conf": 0.5, "min_aspect": 1.8, "min_height_px": 60, "border_margin_px": 5,
+        "min_common_ticks": 10, "max_gap": 1.0, "max_speed": 1.5, "spacing": 0.75, "max_per_pair": 8,
+    },
     "proposals_dir": "proposals",
     # Optional model assistants: all OFF by default; they only write proposals that
     # the user must accept one by one in the clicker.
@@ -109,6 +120,12 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "vggt": {"enabled": False, "file": "vggt/vggt_raw.npz",
                  "check_points": "diagnostics/check_points.json"},
         "depth": {"enabled": False, "model": "depth-anything/Depth-Anything-V2-Small-hf"},
+        # GeoCalib single-image calibration: a check against the click-based lens and cameras only
+        "geocalib": {"enabled": False, "weights": "distorted", "camera_model": "simple_divisional"},
+        # "up" direction of every camera from standing people in the footage: a check only
+        "people_up": {"enabled": False, "model": "yolo11s-pose.pt", "step_s": 1.0, "min_conf": 0.5,
+                      "kpt_conf": 0.5, "max_knee_bend_deg": 20, "max_torso_bend_deg": 12,
+                      "min_len_px": 80, "border_margin_px": 5, "cell_px": 40.0},
     },
 }
 
@@ -146,6 +163,9 @@ def load_config(path: Optional[str | os.PathLike] = None,
     for key in ("frames_dir", "clicks_dir", "out_dir", "proposals_dir"):
         p = Path(cfg[key])
         cfg[key] = str(p if p.is_absolute() else (root / p))
+    for key in ("tracks", "identities"):
+        p = Path(cfg["people_fit"][key])
+        cfg["people_fit"][key] = str(p if p.is_absolute() else root / p)
     foot = cfg["assist"]["people"].get("footage") or {}
     cfg["assist"]["people"]["footage"] = {c: str(p if Path(p).is_absolute() else root / p)
                                           for c, p in foot.items()}

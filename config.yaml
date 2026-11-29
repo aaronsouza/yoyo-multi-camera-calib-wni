@@ -63,6 +63,11 @@ assist:
   people:
     enabled: false
     model: yolo11n-pose.pt
-    footage: {}             # e.g. {main_entry: footage/main_entry.mp4}
+    footage:                # the camera videos (also used by check-up)
+      cash_counter: videos/Cash_Counter_20260412_full_part015.mp4
+      display_view: videos/Display_View_20260412_full_part015.mp4
+      main_entry: videos/Main_Entry_20260412_full_part015.mp4
   vggt:     {enabled: true}                        # scored only; may guide the solver only if it passes vggt-score
   depth:    {enabled: false, model: depth-anything/Depth-Anything-V2-Small-hf}   # diagnostic only
+  geocalib: {enabled: false, weights: distorted, camera_model: simple_divisional}   # check only (check-geocalib)
+  people_up: {enabled: false, model: yolo11s-pose.pt, step_s: 1.0}   # check only (check-up): "up" from standing people
