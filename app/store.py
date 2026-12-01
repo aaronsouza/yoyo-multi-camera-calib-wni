@@ -26,13 +26,89 @@ from groundmap.io_utils import Paths, load_config, load_json, pair_key, save_jso
 
 
 # --------------------------------------------------------------------------- project
+def _has_frames(cfg_path: Path) -> bool:
+    try:
+        cfg = load_config(str(cfg_path))
+        return any(Paths(cfg).frame(c).exists() for c in cfg["cameras"])
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def find_configs() -> List[str]:
-    """Project configs in this repository: the main one and any under results/."""
-    out = []
-    if (ROOT / "config.yaml").exists():
-        out.append("config.yaml")
-    out += sorted(str(p.relative_to(ROOT)).replace("\\", "/") for p in ROOT.glob("results/*/config.yaml"))
-    return out
+    """Openable projects (config + at least one frame): the main one and any under results/."""
+    cands = ([ROOT / "config.yaml"] if (ROOT / "config.yaml").exists() else []) + \
+        sorted(ROOT.glob("results/*/config.yaml"))
+    return [p.relative_to(ROOT).as_posix() for p in cands if _has_frames(p)]
+
+
+def can_browse() -> bool:
+    """A native folder dialog is possible only where the app runs on a desktop (not on a server)."""
+    import os
+    if os.environ.get("GROUNDMAP_SERVER"):                # force server behaviour (testing / hosting)
+        return False
+    if sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return False
+    return importlib.util.find_spec("tkinter") is not None
+
+
+# --------------------------------------------------------------------------- uploads / project zips
+def save_uploads(folder: Path, files: Sequence[Tuple[str, bytes]]) -> List[Path]:
+    """Mirror the uploaded files into ``folder`` (files no longer uploaded are removed)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    keep = set()
+    for name, data in files:
+        f = folder / Path(name).name                      # never a path from the client
+        keep.add(f.name)
+        if not f.exists() or f.stat().st_size != len(data):
+            f.write_bytes(bytes(data))
+    for f in folder.iterdir():
+        if f.is_file() and f.name not in keep:
+            f.unlink()
+    return sorted(folder / n for n in keep)
+
+
+def export_project_zip(config: str) -> bytes:
+    """The whole project folder (config, frames, clicks, proposals, out) as a .zip."""
+    import io
+    import zipfile
+    proj = (ROOT / config).parent if not Path(config).is_absolute() else Path(config).parent
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(proj.rglob("*")):
+            if f.is_file():
+                z.write(f, Path(proj.name) / f.relative_to(proj))
+    return buf.getvalue()
+
+
+def import_project_zip(data: bytes, name: str, root: Optional[Path] = None) -> Path:
+    """Unpack a project .zip (from export_project_zip) into results/<name>/; returns its config path."""
+    import io
+    import zipfile
+    root = Path(root) if root is not None else ROOT / "results"
+    proj = root / safe_name(name)
+    if (proj / "config.yaml").exists():
+        raise FileExistsError(f"project {proj} already exists; pick another name")
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        names = [n for n in z.namelist() if not n.endswith("/")]
+        cfgs = [n for n in names if Path(n).name == "config.yaml"]
+        if not cfgs:
+            raise ValueError("no config.yaml in this zip")
+        top = str(Path(min(cfgs, key=len)).parent).replace("\\", "/")
+        top = "" if top == "." else top + "/"
+        proj.mkdir(parents=True, exist_ok=True)
+        base = proj.resolve()
+        for n in names:
+            if not n.startswith(top):
+                continue
+            dst = (proj / n[len(top):]).resolve()
+            if base not in dst.parents:                   # blocks ../ and absolute paths in the zip
+                raise ValueError(f"unsafe path in zip: {n}")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(z.read(n))
+    if not (proj / "config.yaml").exists():
+        raise ValueError("the zip has no project at its top level")
+    return proj / "config.yaml"
 
 
 def open_project(config: str) -> Dict:

@@ -1,0 +1,6 @@
+# Streamlit settings for app/demo_app.py (used locally and on Streamlit Community Cloud).
+[server]
+maxUploadSize = 500          # MB per uploaded file (default 200); keep videos short on the free cloud tier
+
+[browser]
+gatherUsageStats = false

@@ -1,3 +1,11 @@
-# Demo app only (on top of ../requirements.txt).   Run:  streamlit run app/demo_app.py
+# Everything the demo app needs (Streamlit Community Cloud reads THIS file, not ../requirements.txt).
+#   local:  pip install -r app/requirements.txt      then   streamlit run app/demo_app.py
+numpy>=1.24
+scipy>=1.10
+opencv-python-headless>=4.8          # no display needed; the app never opens OpenCV windows
+matplotlib>=3.7
+pyyaml>=6.0
+pandas>=1.5
+pillow>=9.2
 streamlit>=1.50
 streamlit-image-coordinates>=0.4.1   # 0.1.x does not work with Streamlit >= 1.50

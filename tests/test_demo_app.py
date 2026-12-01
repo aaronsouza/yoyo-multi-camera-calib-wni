@@ -168,3 +168,39 @@ def test_new_project_from_frames(tmp_path):
     with pytest.raises(FileExistsError):
         store.create_project_from_images("shop", {"a": str(imgs[0]), "b": str(imgs[1])}, root=tmp_path / "results",
                                          lsd=False)
+
+
+def test_uploads_mirror_and_project_zip_roundtrip(tmp_path):
+    up = tmp_path / "up"
+    a = cv2.imencode(".png", np.full((40, 60, 3), 50, np.uint8))[1].tobytes()
+    b = cv2.imencode(".png", np.full((40, 60, 3), 150, np.uint8))[1].tobytes()
+    store.save_uploads(up, [("../evil/door.png", a), ("till.png", b)])
+    assert sorted(p.name for p in up.iterdir()) == ["door.png", "till.png"]      # client paths stripped
+    store.save_uploads(up, [("door.png", a)])                                    # till removed by the user
+    assert [p.name for p in up.iterdir()] == ["door.png"]
+
+    store.save_uploads(up, [("door.png", a), ("till.png", b)])
+    root = tmp_path / "results"
+    cfgp = store.create_project_from_images("shop", {"door": str(up / "door.png"), "till": str(up / "till.png")},
+                                            root=root, lsd=False)
+    (cfgp.parent / "clicks").mkdir()
+    (cfgp.parent / "clicks" / "pairs_door__till.json").write_text('{"matches": []}')
+    data = store.export_project_zip(str(cfgp))
+    new = store.import_project_zip(data, "shop copy", root=root)
+    assert new == root / "shop_copy" / "config.yaml"
+    assert (root / "shop_copy" / "clicks" / "pairs_door__till.json").read_text() == '{"matches": []}'
+    assert load_config(str(new))["cameras"] == {"door": "door.png", "till": "till.png"}
+    with pytest.raises(FileExistsError):
+        store.import_project_zip(data, "shop copy", root=root)
+
+
+def test_zip_with_unsafe_path_is_refused(tmp_path):
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("p/config.yaml", "cameras: {}\n")
+        z.writestr("p/../../escape.txt", "x")
+    with pytest.raises(ValueError):
+        store.import_project_zip(buf.getvalue(), "bad", root=tmp_path / "results")
+    assert not (tmp_path / "escape.txt").exists()

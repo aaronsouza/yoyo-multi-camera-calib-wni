@@ -105,12 +105,17 @@ def fmt(p, nd=1):
 # =========================================================================== sidebar
 def sidebar():
     st.sidebar.title("groundmap demo")
-    opts = S.find_configs() + ["other…"]
-    if "_switch_cfg" in ss:                                # a project was just created in tab 0
+    opts = S.find_configs()
+    if not opts:
+        st.sidebar.info("No project yet: create or open one in tab 0.")
+        ss.pop("_switch_cfg", None)
+        return None
+    opts += ["other…"] if S.can_browse() else []          # typed paths only make sense on this computer
+    if "_switch_cfg" in ss:                                # a project was just created / opened in tab 0
         new = ss.pop("_switch_cfg")
         if new in opts:
             ss["cfg_choice"] = new
-    choice = st.sidebar.selectbox("Project config", opts, key="cfg_choice")
+    choice = st.sidebar.selectbox("Project", opts, key="cfg_choice")
     path = st.sidebar.text_input("Config path (relative to the repo)", "config.yaml") if choice == "other…" else choice
     try:
         cfg = S.open_project(path)
@@ -143,6 +148,16 @@ def sidebar():
                 _mapper.clear()
                 _joint.clear()
         st.caption("After `solve`, run `rectify` / `validate` from the CLI if you need tile units / ellipses.")
+    if path.startswith("results/"):
+        zk = f"zip::{path}"
+        st.sidebar.caption("Save the project (frames, clicks, results) to your computer; re-open it in tab 0.")
+        if st.sidebar.button("Prepare download (.zip)", key=f"zipprep::{path}"):
+            with st.spinner("zipping …"):
+                ss[zk] = S.export_project_zip(path)
+        if zk in ss:
+            st.sidebar.download_button(f"⬇ Download {Path(path).parent.name}.zip ({len(ss[zk]) / 1e6:.1f} MB)",
+                                       ss[zk], file_name=f"{Path(path).parent.name}.zip",
+                                       mime="application/zip", key=f"zipdl::{path}")
     return path, cfg, cams, missing, disp_w
 
 
@@ -579,10 +594,11 @@ def _camera_table(rows, key, info_cols):
     return use
 
 
-def _project_name(col, folder, key):
-    base = Path(folder).name
-    if base.lower() in {"frames", "images", "stills", "videos", "video", "img", "imgs"}:
-        base = Path(folder).parent.name or base               # e.g. .../shop_x/frames -> shop_x
+def _project_name(col, folder, key, base=None):
+    if base is None:
+        base = Path(folder).name
+        if base.lower() in {"frames", "images", "stills", "videos", "video", "img", "imgs"}:
+            base = Path(folder).parent.name or base           # e.g. .../shop_x/frames -> shop_x
     pname = col.text_input("Project name", S.free_project_name(base), key=f"{key}::{folder}")
     target = f"results/{S.safe_name(pname)}/config.yaml"
     exists = (S.ROOT / target).exists()
@@ -594,6 +610,12 @@ def _project_name(col, folder, key):
     return pname, exists
 
 
+def _created(cfgp, msg):
+    ss["_switch_cfg"] = cfgp.relative_to(S.ROOT).as_posix()
+    ss["_created_msg"] = msg.format(p=ss["_switch_cfg"])
+    st.rerun()
+
+
 def _create(make, n, lsd, what):
     with st.spinner(what + (" and running LSD" if lsd else "") + " …"):
         try:
@@ -601,30 +623,74 @@ def _create(make, n, lsd, what):
         except Exception as e:  # noqa: BLE001
             st.error(f"failed: {e}")
             return
-    ss["_switch_cfg"] = cfgp.relative_to(S.ROOT).as_posix()
-    ss["_created_msg"] = (f"Created **{ss['_switch_cfg']}** with {n} cameras and selected it in the "
-                          "sidebar. Next: tab 1 to review the LSD lines.")
-    st.rerun()
+    _created(cfgp, f"Created **{{p}}** with {n} cameras and selected it in the sidebar. "
+                   "Next: tab 1 to review the LSD lines.")
+
+
+UPLOAD, ZIP = "Upload files", "Open a saved project (.zip)"
+VFOLDER, IFOLDER = "Video folder on this computer", "Frames folder on this computer"
 
 
 def tab_new():
-    st.markdown("Make a new project: one **video** or one **frame (image)** per camera. A still per camera is "
-                "saved, the config is written and LSD proposes lines (review them in tab 1). "
-                "Projects go to `results/<name>/`; existing projects are never overwritten.")
+    st.markdown("Make a new project from one **video** or one **image** per camera: a still per camera is saved, "
+                "the config is written and LSD proposes lines (review them in tab 1). "
+                "Existing projects are never overwritten.")
     if "_created_msg" in ss:                          # stays until the next project is created
         st.success(ss["_created_msg"])
-    mode = st.radio("Input", ["From videos (pick a moment)", "From frames (one image per camera)"],
-                    key="np_mode", horizontal=True)
-    if mode.startswith("From videos"):
-        new_from_videos()
+    modes = ([VFOLDER, IFOLDER] if S.can_browse() else []) + [UPLOAD, ZIP]
+    mode = st.radio("Input", modes, key="np_mode", horizontal=True)
+    if mode == VFOLDER:
+        folder = _folder_box("video", "np_folder", r"C:\Users\...\videos")
+        if folder:
+            new_from_videos(folder)
+    elif mode == IFOLDER:
+        folder = _folder_box("image", "nf_folder", r"C:\Users\...\frames")
+        if folder:
+            new_from_frames(folder)
+    elif mode == UPLOAD:
+        new_from_upload()
     else:
-        new_from_frames()
+        open_zip()
 
 
-def new_from_videos():
-    folder = _folder_box("video", "np_folder", r"C:\Users\...\videos")
-    if not folder:
+def new_from_upload():
+    exts = [e[1:] for e in S.IMAGE_EXT + S.VIDEO_EXT]
+    files = st.file_uploader("One image **or** one short video per camera. The file name becomes the camera id "
+                             "(e.g. `entrance.jpg`, `till.jpg`).", type=exts, accept_multiple_files=True,
+                             key="np_upload")
+    st.caption("Images are best (a few MB each). Videos must be short clips: the upload limit applies per file.")
+    if not files:
         return
+    import uuid
+    staging = Path(ss.setdefault("_upload_dir", str(S.ROOT / "results" / "_uploads" / uuid.uuid4().hex[:10])))
+    S.save_uploads(staging, [(f.name, f.getbuffer()) for f in files])
+    vids, imgs = S.list_videos(str(staging)), S.list_images(str(staging))
+    if vids and imgs:
+        st.error("Upload either images or videos, not both.")
+        return
+    base = "new_store"                                    # suggested project name (editable)
+    if vids:
+        new_from_videos(str(staging), base)
+    else:
+        new_from_frames(str(staging), base)
+
+
+def open_zip():
+    z = st.file_uploader("Project .zip (made with the sidebar's ⬇ Download)", type=["zip"], key="np_zip")
+    if not z:
+        return
+    c1, _ = st.columns([1, 2])
+    pname, exists = _project_name(c1, z.name, "nz_name", base=Path(z.name).stem)
+    if st.button("Open project", type="primary", disabled=exists, key="nz_open"):
+        try:
+            cfgp = S.import_project_zip(z.getvalue(), pname)
+        except Exception as e:  # noqa: BLE001
+            st.error(f"cannot open this zip: {e}")
+            return
+        _created(cfgp, "Opened **{p}** and selected it in the sidebar.")
+
+
+def new_from_videos(folder, base=None):
     vids = S.list_videos(folder)
     if not vids:
         st.warning(f"no videos ({', '.join(S.VIDEO_EXT)}) found in {folder}")
@@ -639,7 +705,7 @@ def new_from_videos():
         return
 
     c1, c2 = st.columns([1, 2])
-    pname, exists = _project_name(c1, folder, "np_name")
+    pname, exists = _project_name(c1, folder, "np_name", base)
     offsets = {}
     with c2.expander("Clock offsets (only if the videos do not start at the same moment)"):
         st.caption("Seconds to ADD for a camera so all stills show the same moment "
@@ -670,10 +736,7 @@ def new_from_videos():
         _create(lambda: S.create_project(pname, dict(use), idx, lsd=lsd), len(use), lsd, "taking stills")
 
 
-def new_from_frames():
-    folder = _folder_box("image", "nf_folder", r"C:\Users\...\frames")
-    if not folder:
-        return
+def new_from_frames(folder, base=None):
     imgs = S.list_images(folder)
     if not imgs:
         st.warning(f"no images ({', '.join(S.IMAGE_EXT)}) found in {folder}")
@@ -688,7 +751,7 @@ def new_from_frames():
     if len({(infos[p]["width"], infos[p]["height"]) for _, p in use}) > 1:
         st.caption("Note: the frames have different sizes; that is fine (each camera keeps its own).")
     c1, _ = st.columns([1, 2])
-    pname, exists = _project_name(c1, folder, "nf_name")
+    pname, exists = _project_name(c1, folder, "nf_name", base)
     cols = st.columns(3)
     for i, (cam, p) in enumerate(use):
         with cols[i % 3]:
@@ -700,15 +763,23 @@ def new_from_frames():
 
 # =========================================================================== main
 def main():
-    path, cfg, cams, missing, disp_w = sidebar()
-    cams_ok = [c for c in cams if c not in missing]
-    cid = str(S.open_project.__module__) + "::" + path
-    t0, t1, t2, t3 = st.tabs(["0 · New project from videos", "1 · LSD line verification", "2 · Correspondences",
+    sb = sidebar()
+    t0, t1, t2, t3 = st.tabs(["0 · New project", "1 · LSD line verification", "2 · Correspondences",
                               "3 · Cross-camera propagation"])
     with t0:
         tab_new()
+    if sb is None:
+        for t in (t1, t2, t3):
+            with t:
+                st.info("No project yet: create one in tab 0 (or open a saved .zip there).")
+        return
+    path, cfg, cams, missing, disp_w = sb
+    cams_ok = [c for c in cams if c not in missing]
+    cid = str(S.open_project.__module__) + "::" + path
     if len(cams_ok) < 1:
-        st.error("no camera frames found for this project")
+        for t in (t1, t2, t3):
+            with t:
+                st.error("no camera frames found for this project")
         return
     with t1:
         tab_lines(cid, cfg, cams_ok, disp_w)
