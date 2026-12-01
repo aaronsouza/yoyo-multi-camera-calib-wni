@@ -131,7 +131,7 @@ def sidebar():
     cal = S.calibration_state(cfg)
     st.sidebar.markdown("**Calibration outputs**  \n"
                         f"{'✅' if cal['joint'] else '❌'} joint.json (pairwise homographies)  \n"
-                        f"{'✅' if cal['maps'] else '❌'} maps.json (floor maps)  \n"
+                        f"{'✅' if cal['maps'] else '❌'} maps.json  \n"
                         f"{'✅' if cal['mc'] else '⚪'} mc_maps.npz (map uncertainty)")
     with st.sidebar.expander("Recompute with the existing pipeline"):
         st.caption("Calls the existing stages on the saved clicks (overwrites this project's out/).")
