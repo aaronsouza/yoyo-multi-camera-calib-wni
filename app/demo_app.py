@@ -1,4 +1,4 @@
-"""groundmap demo app: an interactive frontend around the existing calibration pipeline.
+"""Cross Camera Mapper: an interactive frontend around the existing calibration pipeline.
 
     streamlit run app/demo_app.py
 
@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import store as S  # noqa: E402
 import view as V  # noqa: E402
 
-st.set_page_config(page_title="groundmap demo", layout="wide")
+st.set_page_config(page_title="Cross Camera Mapper", layout="wide")
 ss = st.session_state
 
 
@@ -104,7 +104,7 @@ def fmt(p, nd=1):
 
 # =========================================================================== sidebar
 def sidebar():
-    st.sidebar.title("groundmap demo")
+    st.sidebar.title("Cross Camera Mapper")
     opts = S.find_configs()
     if not opts:
         st.sidebar.info("No project yet: create or open one in tab 0.")

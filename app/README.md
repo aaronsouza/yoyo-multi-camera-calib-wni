@@ -1,4 +1,4 @@
-# groundmap demo app
+# Cross Camera Mapper
 
 A point-and-click app for the camera mapping: load your own footage, check the lines, click matching
 floor points between cameras, then click a point in one camera and see where it is in all the others.
