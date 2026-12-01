@@ -1,0 +1,3 @@
+# Demo app only (on top of ../requirements.txt).   Run:  streamlit run app/demo_app.py
+streamlit>=1.50
+streamlit-image-coordinates>=0.4.1   # 0.1.x does not work with Streamlit >= 1.50
