@@ -1,0 +1,88 @@
+{
+  "source": "out/joint.json -> pairs (pairwise homographies, solved 2026-11-24); values copied unchanged",
+  "pixels": "H_a_to_b maps UNDISTORTED pixels of cam_a to UNDISTORTED pixels of cam_b (undistort with calibration/lens/<cam>.json first, re-distort in cam_b after). The b -> a direction is the inverse matrix.",
+  "valid_for": "points on the floor plane only",
+  "pairs": [
+    {
+      "cam_a": "cash_counter",
+      "cam_b": "display_view",
+      "H_a_to_b": [
+        [
+          -0.4543932961691463,
+          -62.447942845297874,
+          2454.4572430169073
+        ],
+        [
+          1.8989270179461988,
+          5.551418989061626,
+          -3940.6719516850285
+        ],
+        [
+          -0.004858983474074245,
+          -0.030202494361370433,
+          1.0
+        ]
+      ],
+      "n_matches": 5,
+      "warnings": [
+        "too few matches for a held-out test set (need >= 9)",
+        "cash_counter-display_view points in cash_counter: points are clustered (hull covers 3.7% of image); spread them over the floor",
+        "cash_counter-display_view points in display_view: points are clustered (hull covers 4.8% of image); spread them over the floor"
+      ]
+    },
+    {
+      "cam_a": "cash_counter",
+      "cam_b": "main_entry",
+      "H_a_to_b": [
+        [
+          -0.14182511353717764,
+          -4.83708554793395,
+          775.9764850970593
+        ],
+        [
+          0.1897781953162047,
+          2.0126447123321958,
+          -68.91705858869474
+        ],
+        [
+          -0.0007529566670216095,
+          0.0016007142262567853,
+          1.0
+        ]
+      ],
+      "n_matches": 4,
+      "warnings": [
+        "too few matches for a held-out test set (need >= 9)",
+        "cash_counter-main_entry points in cash_counter: points are nearly collinear (spread ratio 0.121 < 0.15)",
+        "cash_counter-main_entry points in cash_counter: points are clustered (hull covers 0.6% of image); spread them over the floor"
+      ]
+    },
+    {
+      "cam_a": "display_view",
+      "cam_b": "main_entry",
+      "H_a_to_b": [
+        [
+          1.1836211042865588,
+          -2.79123228485056,
+          -363.9616310065336
+        ],
+        [
+          -0.012779704838728327,
+          -1.1458257056385395,
+          -242.95381765191578
+        ],
+        [
+          -0.0006684081110546573,
+          -0.005444631787621282,
+          1.0
+        ]
+      ],
+      "n_matches": 4,
+      "warnings": [
+        "too few matches for a held-out test set (need >= 9)",
+        "display_view-main_entry points in display_view: points are clustered (hull covers 2.8% of image); spread them over the floor",
+        "display_view-main_entry points in main_entry: points are clustered (hull covers 2.6% of image); spread them over the floor"
+      ]
+    }
+  ]
+}

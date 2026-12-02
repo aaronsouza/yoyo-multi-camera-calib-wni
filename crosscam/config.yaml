@@ -1,0 +1,8 @@
+# Cross-camera mapping: saved calibration (lens per camera + pairwise homographies).
+calibration:
+  dir: calibration
+  lens_dir: lens                      # lens/<camera>.json
+  homographies: homographies.json     # pairwise H, undistorted px of cam_a -> undistorted px of cam_b
+
+cameras: [cash_counter, display_view, main_entry]
+image_size: [1920, 1080]              # footage must be from these cameras at this resolution
