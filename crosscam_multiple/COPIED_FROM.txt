@@ -1,0 +1,20 @@
+Unchanged copies (byte-identical) made from this repository at commit 9cedc5f.
+Do not edit these files here; they are the original implementation.
+
+sha256  copy <- original
+beaa18f44c4f9c3f  core/__init__.py <- groundmap/__init__.py
+a230b5f3683391bb  core/assist/__init__.py <- groundmap/assist/__init__.py
+3fa5323a6a6706f2  core/assist/lines.py <- groundmap/assist/lines.py
+a79fd666f9d4057c  core/clicker.py <- groundmap/clicker.py
+03d82b6f7b425c77  core/distortion.py <- groundmap/distortion.py
+c54f15b02c4b7a6d  core/geometry.py <- groundmap/geometry.py
+38d6338cc5836a50  core/homography.py <- groundmap/homography.py
+e7d6cce14acd8ec6  core/io_utils.py <- groundmap/io_utils.py
+263fddb9fbc7efe0  core/joint_solver.py <- groundmap/joint_solver.py
+fa3770df3090c357  core/metric.py <- groundmap/metric.py
+7e9b08e90de4a0e6  core/pipeline.py <- groundmap/pipeline.py
+
+Changed copy: viewer/click_map.py (from crosscam/click_map.py) - grid layout picks the column count
+that makes the camera views largest, so many cameras fill the screen.
+Changed copy: viewer/crosscam.py (from crosscam/crosscam.py) - adds CrossCam.magnification(), used by
+click_map.py to find the closest camera. Nothing else changed.

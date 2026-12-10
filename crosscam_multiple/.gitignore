@@ -1,0 +1,3 @@
+# projects hold the camera frames, clicks and results: never commit them
+projects/
+__pycache__/
